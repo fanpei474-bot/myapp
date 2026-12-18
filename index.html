@@ -1,13 +1,118 @@
 <!DOCTYPE html>
 <html>
 <head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #1c1c1e;
+      color: white;
+      padding-bottom: 70px; /* место под нижнее меню */
+    }
+    .page {
+      padding: 20px;
+      display: none;
+    }
+    .page.active { display: block; }
+    h2 { margin-top: 0; }
+
+    /* Нижнее меню */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 65px;
+      background: #2c2c2e;
+      display: flex;
+      border-top: 1px solid #3a3a3c;
+      z-index: 100;
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #8e8e93;
+      cursor: pointer;
+      user-select: none;
+      gap: 4px;
+    }
+    .nav-item .icon { font-size: 20px; }
+    .nav-item.active { color: #2ea6ff; }
+  </style>
 </head>
 <body>
-  <h1>Привет, это мой Mini App!</h1>
+
+  <!-- Страницы -->
+  <div id="rocket" class="page active">
+    <h2>🚀 Ракетка</h2>
+    <p>Здесь будет игра «Ракетка».</p>
+  </div>
+
+  <div id="mines" class="page">
+    <h2>💣 Мины</h2>
+    <p>Здесь будет игра «Мины».</p>
+  </div>
+
+  <div id="shop" class="page">
+    <h2>🛒 Магазин</h2>
+    <p>Здесь будет магазин.</p>
+  </div>
+
+  <div id="pvp" class="page">
+    <h2>⚔️ PvP</h2>
+    <p>Здесь будет PvP.</p>
+  </div>
+
+  <div id="profile" class="page">
+    <h2>👤 Профиль</h2>
+    <p>Здесь будет профиль.</p>
+  </div>
+
+  <!-- Нижнее меню -->
+  <div class="bottom-nav">
+    <div class="nav-item active" onclick="openPage('rocket', this)">
+      <span class="icon">🚀</span>
+      <span>Ракетка</span>
+    </div>
+    <div class="nav-item" onclick="openPage('mines', this)">
+      <span class="icon">💣</span>
+      <span>Мины</span>
+    </div>
+    <div class="nav-item" onclick="openPage('shop', this)">
+      <span class="icon">🛒</span>
+      <span>Магазин</span>
+    </div>
+    <div class="nav-item" onclick="openPage('pvp', this)">
+      <span class="icon">⚔️</span>
+      <span>PvP</span>
+    </div>
+    <div class="nav-item" onclick="openPage('profile', this)">
+      <span class="icon">👤</span>
+      <span>Профиль</span>
+    </div>
+  </div>
+
   <script>
     const tg = window.Telegram.WebApp;
     tg.ready();
+    tg.expand(); // развернуть на весь экран
+
+    function openPage(id, el) {
+      // скрыть все страницы
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      // показать нужную
+      document.getElementById(id).classList.add('active');
+      // подсветить кнопку
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      el.classList.add('active');
+    }
   </script>
 </body>
 </html>
