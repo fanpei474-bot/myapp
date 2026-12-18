@@ -107,12 +107,3 @@
     function openPage(id, el) {
       // скрыть все страницы
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-      // показать нужную
-      document.getElementById(id).classList.add('active');
-      // подсветить кнопку
-      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-      el.classList.add('active');
-    }
-  </script>
-</body>
-</html> 
