@@ -1,109 +1,1203 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; }
     body {
-      margin: 0;
-      font-family: sans-serif;
-      background: #1c1c1e;
-      color: white;
-      padding-bottom: 70px; /* место под нижнее меню */
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1b2436 0%, #0b0e14 65%);
+      color: #fff; padding-bottom: 86px; min-height: 100vh; overflow-x: hidden;
     }
-    .page {
-      padding: 20px;
-      display: none;
-    }
+    .page { padding: 14px; display: none; animation: fadeIn 0.22s ease; }
     .page.active { display: block; }
-    h2 { margin-top: 0; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-    /* Нижнее меню */
+    .top-balances { display: flex; gap: 6px; margin-bottom: 12px; align-items: center; }
+    .bal-chip {
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 9px 6px; border-radius: 12px; font-weight: 700; font-size: 13px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+      flex: 1; min-width: 0;
+    }
+    .bal-chip.star { color: #ffd24a; border-color: rgba(255,210,74,0.35); background: rgba(255,210,74,0.10); }
+    .bal-chip.gram { color: #7be3ff; border-color: rgba(123,227,255,0.35); background: rgba(123,227,255,0.10); }
+
+    .status { text-align: center; font-size: 13px; color: #8e98a8; margin-bottom: 6px; }
+    .if-held { text-align: center; font-size: 12px; color: #6f7b8f; margin-bottom: 10px; min-height: 16px; }
+    .if-held b { color: #7be3ff; }
+
+    .rocket-stage {
+      position: relative; height: 290px; border-radius: 20px;
+      background-image: url('https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=800&q=80');
+      background-size: cover; background-position: center; background-repeat: no-repeat;
+      border: 1px solid rgba(255,255,255,0.10);
+      overflow: hidden; margin-bottom: 14px;
+      box-shadow: inset 0 0 60px rgba(0,0,0,0.6);
+    }
+    .rocket-stage::before {
+      content: ""; position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 60%, transparent 0%, rgba(5,8,18,0.55) 100%);
+      pointer-events: none; z-index: 1;
+    }
+    .trail {
+      position: absolute; left: 34px; bottom: 34px; width: 0; height: 4px;
+      background: linear-gradient(90deg, rgba(255,210,74,0), rgba(255,210,74,0.9), rgba(255,255,255,0.95));
+      border-radius: 4px; transform-origin: left center; transform: rotate(-45deg);
+      box-shadow: 0 0 12px rgba(255,210,74,0.8), 0 0 24px rgba(255,180,60,0.5);
+      z-index: 1; pointer-events: none; transition: width 0.08s linear;
+    }
+    .trail.crashed {
+      background: linear-gradient(90deg, rgba(255,92,92,0), rgba(255,92,92,0.9), rgba(255,150,150,0.9));
+      box-shadow: 0 0 12px rgba(255,92,92,0.8);
+    }
+    .rocket {
+      position: absolute; left: 22px; bottom: 22px; width: 54px; height: 54px;
+      transform: rotate(45deg);
+      filter: drop-shadow(0 0 14px rgba(158,203,255,0.95));
+      transition: left 0.08s linear, bottom 0.08s linear, filter 0.3s;
+      z-index: 3; will-change: left, bottom;
+    }
+    .rocket svg { width: 100%; height: 100%; display: block; }
+    .rocket.flying { animation: wobble 1.2s ease-in-out infinite; }
+    @keyframes wobble {
+      0%, 100% { transform: rotate(45deg) translateY(0); }
+      25% { transform: rotate(40deg) translateY(-2px); }
+      75% { transform: rotate(50deg) translateY(2px); }
+    }
+    .rocket.crashed {
+      filter: drop-shadow(0 0 20px rgba(255,92,92,1));
+      transform: rotate(-45deg) scale(0.9); animation: none;
+    }
+    .rocket.crashed .flame { opacity: 0; }
+
+    .flame { transform-origin: 32px 50px; animation: flameWiggle 0.35s ease-in-out infinite alternate; }
+    @keyframes flameWiggle {
+      0% { transform: translateX(-1.5px) scaleY(0.95) rotate(-4deg); }
+      50% { transform: translateX(1.5px) scaleY(1.08) rotate(3deg); }
+      100% { transform: translateX(-1px) scaleY(1) rotate(-2deg); }
+    }
+    .flame2 { transform-origin: 32px 50px; animation: flameWiggle2 0.28s ease-in-out infinite alternate; }
+    @keyframes flameWiggle2 {
+      0% { transform: translateX(2px) scaleY(1.1) rotate(5deg); }
+      50% { transform: translateX(-2px) scaleY(0.92) rotate(-4deg); }
+      100% { transform: translateX(1px) scaleY(1.05) rotate(2deg); }
+    }
+    .flame3 { transform-origin: 32px 50px; animation: flameWiggle3 0.42s ease-in-out infinite alternate; }
+    @keyframes flameWiggle3 {
+      0% { transform: translateX(0px) scaleY(1.15) rotate(-3deg); }
+      50% { transform: translateX(-2px) scaleY(0.9) rotate(4deg); }
+      100% { transform: translateX(1px) scaleY(1.05) rotate(-2deg); }
+    }
+
+    .rocket-glow {
+      position: absolute; width: 130px; height: 130px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,210,74,0.42), transparent 70%);
+      filter: blur(10px); transform: translate(-50%, -50%);
+      pointer-events: none; transition: background 0.3s; z-index: 2;
+    }
+    .rocket-glow.crashed { background: radial-gradient(circle, rgba(255,92,92,0.85), transparent 70%); }
+
+    .explosion {
+      position: absolute; width: 16px; height: 16px; border-radius: 50%;
+      background: radial-gradient(circle, #fff, #ffd24a 40%, #ff5c5c 70%, transparent 100%);
+      transform: translate(-50%, -50%) scale(0); opacity: 0; pointer-events: none; z-index: 4;
+    }
+    .explosion.boom { animation: boom 0.7s ease-out forwards; }
+    @keyframes boom {
+      0% { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+      40% { transform: translate(-50%, -50%) scale(10); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(16); opacity: 0; }
+    }
+
+    .stage-multiplier {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      font-size: 48px; font-weight: 900; letter-spacing: 1px;
+      background: linear-gradient(90deg, #9ecbff, #ffffff);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.5);
+      z-index: 5; pointer-events: none;
+    }
+    .stage-multiplier.crashed {
+      background: linear-gradient(90deg, #ff5c5c, #ffb15c);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .game-over-box {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,92,92,0.18); border: 1px solid rgba(255,92,92,0.55);
+      color: #ff8a8a; padding: 6px 14px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      display: none; z-index: 5;
+    }
+    .game-over-box.show { display: block; animation: shake 0.4s; }
+    @keyframes shake {
+      0%,100% { transform: translateX(-50%); }
+      25% { transform: translateX(-54%); }
+      75% { transform: translateX(-46%); }
+    }
+
+    /* ===== ВЫБОР РЕЖИМА ===== */
+    .mode-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .mode-btn {
+      flex: 1; padding: 10px 6px; border-radius: 12px; text-align: center;
+      font-weight: 700; font-size: 13px; cursor: pointer;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10);
+      color: #8e98a8; transition: all 0.2s ease;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      user-select: none;
+    }
+    .mode-btn.active-star { background: rgba(255,210,74,0.15); border-color: rgba(255,210,74,0.5); color: #ffd24a; }
+    .mode-btn.active-gram { background: rgba(123,227,255,0.15); border-color: rgba(123,227,255,0.5); color: #7be3ff; }
+    .mode-btn.active-nft { background: rgba(190,130,255,0.18); border-color: rgba(190,130,255,0.6); color: #e6d4ff; }
+    .mode-btn:active { transform: scale(0.97); }
+    .mode-btn.locked { opacity: 0.35; pointer-events: none; }
+
+    .bet-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .bet-btn {
+      width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06); color: #fff; font-size: 22px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none;
+    }
+    .bet-btn:active { transform: scale(0.92); }
+    .bet-btn:disabled { opacity: 0.3; pointer-events: none; }
+    .bet-value {
+      flex: 1; text-align: center; font-size: 16px; font-weight: 800;
+      background: rgba(255,210,74,0.10); border: 1px solid rgba(255,210,74,0.35);
+      padding: 10px 8px; border-radius: 14px; color: #ffd24a;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 46px;
+    }
+    .bet-value:active { transform: scale(0.97); }
+    .bet-value.gift-active {
+      background: rgba(190,130,255,0.15);
+      border-color: rgba(190,130,255,0.6);
+      color: #fff;
+      flex-direction: row; gap: 8px; padding: 6px 10px;
+    }
+    .bet-value.gift-active .gift-img {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      border: 1px solid rgba(190,130,255,0.8); flex-shrink: 0;
+    }
+    .bet-value.gift-active .gift-text { display: flex; flex-direction: column; align-items: flex-start; }
+    .bet-value.gift-active .gift-name { font-size: 13px; font-weight: 800; color: #e6d4ff; }
+    .bet-value.gift-active .gift-price { font-size: 11px; font-weight: 700; color: #7be3ff; }
+
+    .presets { display: flex; gap: 8px; margin-bottom: 12px; }
+    .preset {
+      flex: 1; text-align: center; padding: 8px; border-radius: 10px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+      font-size: 13px; font-weight: 700; color: #9ecbff; cursor: pointer;
+    }
+    .preset:active { transform: scale(0.95); }
+    .presets.locked { opacity: 0.3; pointer-events: none; }
+
+    .controls { display: flex; gap: 10px; }
+    .btn {
+      flex: 1; padding: 16px; border-radius: 16px; border: none;
+      font-size: 16px; font-weight: 700; color: #0b0e14;
+      background: linear-gradient(135deg, #ffd24a, #ffb400);
+      cursor: pointer; transition: transform 0.15s ease, opacity 0.2s ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn.cashout { background: linear-gradient(135deg, #3ddc84, #25a95b); color: #0b0e14; }
+    .btn:disabled { opacity: 0.35; pointer-events: none; }
+
+    .history { display: flex; gap: 8px; margin: 14px 0; overflow-x: auto; }
+    .history .chip {
+      padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08);
+      color: #9ecbff; white-space: nowrap;
+    }
+
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(5, 8, 16, 0.75);
+      backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center;
+      z-index: 300; padding: 20px;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      width: 100%; max-width: 340px;
+      background: linear-gradient(180deg, #1a2540, #111a2e);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 20px; padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+      animation: modalIn 0.2s ease;
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.92) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-title { font-size: 16px; font-weight: 800; text-align: center; margin-bottom: 4px; color: #fff; }
+    .modal-sub { font-size: 11px; color: #8e98a8; text-align: center; margin-bottom: 14px; }
+    .modal-input-wrap {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px; padding: 4px 12px; margin-bottom: 12px;
+    }
+    .modal-input-wrap:focus-within { border-color: #ffd24a; box-shadow: 0 0 0 3px rgba(255,210,74,0.15); }
+    .modal-input {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: #fff; font-size: 22px; font-weight: 800; padding: 10px 0;
+      font-family: inherit;
+    }
+    .modal-input::placeholder { color: #5a6478; font-weight: 600; }
+    .modal-cur { font-size: 22px; }
+    .modal-hint { font-size: 11px; color: #8e98a8; text-align: center; margin-bottom: 14px; }
+    .modal-buttons { display: flex; gap: 10px; }
+    .modal-btn { flex: 1; padding: 14px; border-radius: 14px; border: none; font-size: 15px; font-weight: 800; cursor: pointer; }
+    .modal-btn.cancel { background: rgba(255,255,255,0.08); color: #cfe0ff; }
+    .modal-btn.confirm { background: linear-gradient(135deg, #ffd24a, #ffb400); color: #0b0e14; }
+    .modal-btn:active { transform: scale(0.96); }
+
     .bottom-nav {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      height: 65px;
-      background: #2c2c2e;
-      display: flex;
-      border-top: 1px solid #3a3a3c;
-      z-index: 100;
+      position: fixed; bottom: 0; left: 0; right: 0; height: 74px;
+      display: grid; grid-template-columns: repeat(5, 1fr); align-items: stretch;
+      background: rgba(13, 17, 24, 0.94);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.65);
+      z-index: 100; padding-bottom: env(safe-area-inset-bottom);
     }
     .nav-item {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      color: #8e8e93;
-      cursor: pointer;
-      user-select: none;
-      gap: 4px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 5px; color: #6f7b8f; font-size: 10px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.3px;
+      cursor: pointer; user-select: none; position: relative;
+      transition: color 0.22s ease; overflow: hidden;
     }
-    .nav-item .icon { font-size: 20px; }
-    .nav-item.active { color: #2ea6ff; }
+    .nav-item svg { width: 24px; height: 24px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.22s ease, filter 0.22s ease; }
+    .nav-item.active { color: #ffd24a; }
+    .nav-item.active svg { filter: drop-shadow(0 0 7px rgba(255,210,74,0.85)); transform: translateY(-1px); }
+    .nav-item.active::before {
+      content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 2px; border-radius: 2px;
+      background: linear-gradient(90deg, transparent, #ffd24a, transparent);
+      box-shadow: 0 0 10px #ffd24a;
+    }
+    .nav-item.active::after {
+      content: ""; position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 40%, rgba(255,210,74,0.14), transparent 65%);
+      pointer-events: none;
+    }
+    .nav-item:active svg { transform: scale(0.9); }
+
+    /* ===== SHOP ===== */
+    .shop-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+    .shop-title { font-size:20px; font-weight:900; }
+    .shop-title span { color:#7be3ff; }
+    .shop-balances { display:flex; gap:6px; font-size:12px; font-weight:700; }
+    .shop-balances div { padding:5px 9px; border-radius:9px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.09); }
+    .shop-balances .s { color:#ffd24a; }
+    .shop-balances .g { color:#7be3ff; }
+
+    .nft-grid {
+      display:grid; grid-template-columns:repeat(2,1fr); gap:10px;
+      max-height: calc(100vh - 230px); overflow-y: auto;
+      padding-bottom: 8px;
+    }
+    .nft-card {
+      position:relative; border-radius:18px; overflow:hidden;
+      background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.09);
+      box-shadow:0 8px 24px rgba(0,0,0,0.45);
+      transition:transform .15s ease;
+    }
+    .nft-card:active { transform:scale(0.97); }
+    .nft-img-wrap { position:relative; aspect-ratio:1/1; overflow:hidden; background:#0d1320; display:flex; align-items:center; justify-content:center; }
+    .nft-img { width:100%; height:100%; object-fit:cover; display:block; background:linear-gradient(135deg,#1a2540,#0d1320); }
+    .nft-info { padding:9px 10px 10px; }
+    .nft-name { font-size:11px; font-weight:800; margin-bottom:5px; line-height:1.2; }
+    .nft-prices { display:flex; flex-direction:column; gap:4px; }
+    .nft-price-btn {
+      display:flex; align-items:center; justify-content:center; gap:4px;
+      padding:6px 5px; border-radius:9px; font-size:10px; font-weight:800;
+      border:none; cursor:pointer; transition:transform .12s ease;
+    }
+    .nft-price-btn:active { transform:scale(0.95); }
+    .price-star { background:linear-gradient(135deg,#ffd24a,#ffb400); color:#0b0e14; }
+    .price-gram { background:linear-gradient(135deg,#7be3ff,#3aa7d8); color:#0b0e14; }
+
+    /* ===== PROFILE / INVENTORY ===== */
+    .profile-card {
+      display:flex; align-items:center; gap:12px; padding:14px; border-radius:18px;
+      background:linear-gradient(135deg, rgba(123,227,255,0.10), rgba(255,210,74,0.08));
+      border:1px solid rgba(255,255,255,0.10); margin-bottom:14px;
+    }
+    .profile-avatar {
+      width:52px; height:52px; border-radius:50%;
+      background:linear-gradient(135deg,#7be3ff,#58bfff);
+      display:flex; align-items:center; justify-content:center;
+      font-size:22px; font-weight:900; color:#0b0e14; overflow:hidden;
+    }
+    .profile-avatar img { width:100%; height:100%; object-fit:cover; }
+    .profile-meta { flex:1; }
+    .profile-name { font-size:15px; font-weight:800; }
+    .profile-sub { font-size:11px; color:#8e98a8; margin-top:2px; }
+    .inventory-title { font-size:15px; font-weight:800; margin-bottom:10px; display:flex; align-items:center; gap:6px; }
+    .inventory-title span { color:#7be3ff; }
+    .inventory-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+    .inv-card {
+      border-radius:16px; overflow:hidden; background:rgba(255,255,255,0.04);
+      border:1px solid rgba(255,255,255,0.09); box-shadow:0 6px 18px rgba(0,0,0,0.4);
+      display:flex; flex-direction:column;
+    }
+    .inv-card.staked {
+      border-color: rgba(190,130,255,0.7);
+      box-shadow:0 0 0 1px rgba(190,130,255,0.5), 0 8px 24px rgba(160,90,255,0.35);
+    }
+    .inv-img-wrap { position:relative; aspect-ratio:1/1; overflow:hidden; background:#0d1320; display:flex; align-items:center; justify-content:center; }
+    .inv-img { width:100%; height:100%; object-fit:cover; display:block; background:linear-gradient(135deg,#1a2540,#0d1320); }
+    .inv-info { padding:8px 9px 9px; }
+    .inv-name { font-size:11px; font-weight:800; margin-bottom:3px; line-height:1.2; }
+    .inv-price { font-size:10px; font-weight:700; color:#ffd24a; margin-bottom:5px; }
+    .inv-price .g { color:#7be3ff; }
+    .inv-stake-btn {
+      width:100%; padding:7px 6px; border-radius:9px;
+      font-size:10px; font-weight:800; border:none; cursor:pointer;
+      background:rgba(255,255,255,0.08); color:#cfe0ff;
+      transition:transform .12s ease, background .2s;
+    }
+    .inv-stake-btn:active { transform:scale(0.95); }
+    .inv-stake-btn.used { background:linear-gradient(135deg,#c08cff,#8a4dff); color:#fff; }
+    .empty-inventory {
+      text-align:center; padding:30px 16px; color:#6f7b8f; font-size:13px;
+      border:1px dashed rgba(255,255,255,0.12); border-radius:16px;
+    }
+    .empty-inventory .emoji { font-size:34px; display:block; margin-bottom:8px; opacity:.6; }
+
+    /* ===== STAKE PICKER MODAL ===== */
+    .stake-list { display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow-y:auto; }
+    .stake-item {
+      display:flex; align-items:center; gap:12px; padding:10px; border-radius:14px;
+      background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.09);
+      cursor:pointer; transition:transform .12s ease;
+    }
+    .stake-item:active { transform:scale(0.98); }
+    .stake-item.active { border-color:rgba(190,130,255,0.7); background:rgba(190,130,255,0.12); }
+    .stake-item img {
+      width:52px; height:52px; border-radius:10px; object-fit:cover;
+      border:1px solid rgba(255,255,255,0.15); flex-shrink:0;
+      background:linear-gradient(135deg,#1a2540,#0d1320);
+    }
+    .stake-item-info { flex:1; min-width:0; }
+    .stake-item-name { font-size:13px; font-weight:800; margin-bottom:2px; }
+    .stake-item-price { font-size:11px; color:#ffd24a; }
+    .stake-item-price .g { color:#7be3ff; }
+    .stake-item-check { font-size:18px; color:#c08cff; flex-shrink:0; }
+
+    .toast {
+      position:fixed; bottom:100px; left:50%; transform:translateX(-50%) translateY(20px);
+      background:rgba(20,30,50,0.96); border:1px solid rgba(255,255,255,0.14);
+      padding:11px 18px; border-radius:12px; font-size:13px; font-weight:700;
+      opacity:0; pointer-events:none; transition:all .28s ease; z-index:400;
+      box-shadow:0 10px 30px rgba(0,0,0,0.6); max-width:85%; text-align:center;
+    }
+    .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    .toast.success { border-color:rgba(61,220,132,0.6); color:#a9ffd0; }
+    .toast.error { border-color:rgba(255,92,92,0.6); color:#ff8a8a; }
   </style>
 </head>
 <body>
 
-  <!-- Страницы -->
   <div id="rocket" class="page active">
-    <h2>🚀 Ракетка</h2>
-    <p>Здесь будет игра «Ракетка».</p>
+    <div class="top-balances">
+      <div class="bal-chip star">⭐ <span id="balance">1000</span></div>
+      <div class="bal-chip gram">💎 <span id="gramBalance">100.00</span> GRAM</div>
+    </div>
+
+    <div class="status" id="status">Нажмите «Старт», чтобы запустить ракету</div>
+    <div class="if-held" id="ifHeld"></div>
+
+    <div class="rocket-stage" id="stage">
+      <div class="game-over-box" id="gameOverBox">🚀 Ракета взорвалась!</div>
+      <div class="trail" id="trail"></div>
+      <div class="rocket-glow" id="rocketGlow"></div>
+      <div class="explosion" id="explosion"></div>
+      <div class="rocket" id="rocketIcon">
+        <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="rBody" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#dbe8fb"/><stop offset="1" stop-color="#8ea9cb"/>
+            </linearGradient>
+            <linearGradient id="rNose" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffc25c"/><stop offset="1" stop-color="#ff6b1a"/>
+            </linearGradient>
+            <linearGradient id="rFin" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ff8d6a"/><stop offset="1" stop-color="#c9241d"/>
+            </linearGradient>
+            <radialGradient id="rWin" cx="0.35" cy="0.3" r="0.85">
+              <stop offset="0" stop-color="#e8f8ff"/><stop offset="0.45" stop-color="#58bfff"/><stop offset="1" stop-color="#165a99"/>
+            </radialGradient>
+            <linearGradient id="rNozzle" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8fe0ff"/><stop offset="1" stop-color="#1f6fb8"/>
+            </linearGradient>
+          </defs>
+          <g class="flame3"><path d="M27 50 C18 60 18 68 26 68 C34 68 36 60 34 50 Z" fill="#ff5a1a" opacity="0.55"/></g>
+          <g class="flame2"><path d="M26 51 C19 59 20 65 26 65 C32 65 34 59 33 51 Z" fill="#ffb43a" opacity="0.8"/></g>
+          <g class="flame"><path d="M28 52 C24 57 24 61 27 61 C30 61 31 57 31 52 Z" fill="#fff3a0" opacity="0.95"/></g>
+          <path d="M23 46 L41 46 L38 52 L26 52 Z" fill="url(#rNozzle)"/>
+          <path d="M21 36 C11 40 8 47 11 52 L23 45 Z" fill="url(#rFin)"/>
+          <path d="M43 36 C53 40 56 47 53 52 L41 45 Z" fill="url(#rFin)"/>
+          <path d="M32 3 C41 9 45 20 45 32 C45 40 42 46 37 51 L27 51 C22 46 19 40 19 32 C19 20 23 9 32 3 Z" fill="url(#rBody)"/>
+          <path d="M32 3 C37 7 41 13 43 20 L21 20 C23 13 27 7 32 3 Z" fill="url(#rNose)"/>
+          <path d="M21 20 L43 20 L43 23 L21 23 Z" fill="#2a86c9" opacity="0.85"/>
+          <circle cx="32" cy="32" r="8.5" fill="#1f6fb8"/>
+          <circle cx="32" cy="32" r="6.5" fill="url(#rWin)"/>
+          <ellipse cx="29.5" cy="29" rx="2.6" ry="1.5" fill="#fff" opacity="0.9" transform="rotate(-25 29.5 29)"/>
+          <path d="M21 42 L43 42 L40 47 L24 47 Z" fill="#2a86c9" opacity="0.8"/>
+        </svg>
+      </div>
+      <div class="stage-multiplier" id="multiplier">1.00x</div>
+    </div>
+
+    <div class="mode-row">
+      <div class="mode-btn active-star" id="modeStar" onclick="setMode('star')">⭐ Звёзды</div>
+      <div class="mode-btn" id="modeGram" onclick="setMode('gram')">💎 GRAM</div>
+      <div class="mode-btn" id="modeNft" onclick="openStakePicker()">🎁 NFT</div>
+    </div>
+
+    <div class="bet-row">
+      <div class="bet-btn" id="minusBtn" onclick="changeBet(-1)">−</div>
+      <div class="bet-value" id="betValue" onclick="onBetValueClick()">
+        Ставка: <span id="betAmount">10</span> <span id="betCur">⭐</span>
+      </div>
+      <div class="bet-btn" id="plusBtn" onclick="changeBet(1)">+</div>
+    </div>
+
+    <div class="presets" id="presets"></div>
+
+    <div class="controls">
+      <button class="btn" id="startBtn" onclick="startGame()">Старт</button>
+      <button class="btn cashout" id="cashoutBtn" onclick="cashOut()" disabled>Забрать</button>
+    </div>
+
+    <div class="history" id="history"></div>
   </div>
 
-  <div id="mines" class="page">
-    <h2>💣 Мины</h2>
-    <p>Здесь будет игра «Мины».</p>
-  </div>
+  <div id="pvp" class="page"><h2>⚔️ PvP</h2></div>
+  <div id="mines" class="page"><h2>💣 Мины</h2></div>
 
+  <!-- ===== SHOP ===== -->
   <div id="shop" class="page">
-    <h2>🛒 Магазин</h2>
-    <p>Здесь будет магазин.</p>
+    <div class="shop-header">
+      <div class="shop-title">🛒 <span>Подарки NFT</span></div>
+      <div class="shop-balances">
+        <div class="s">⭐ <span id="shopStarBal">1000</span></div>
+        <div class="g">💎 <span id="shopGramBal">100.00</span></div>
+      </div>
+    </div>
+    <div class="nft-grid" id="nftGrid"></div>
   </div>
 
-  <div id="pvp" class="page">
-    <h2>⚔️ PvP</h2>
-    <p>Здесь будет PvP.</p>
-  </div>
-
+  <!-- ===== PROFILE ===== -->
   <div id="profile" class="page">
-    <h2>👤 Профиль</h2>
-    <p>Здесь будет профиль.</p>
+    <div class="profile-card">
+      <div class="profile-avatar" id="profileAvatar">?</div>
+      <div class="profile-meta">
+        <div class="profile-name" id="userName">Загрузка...</div>
+        <div class="profile-sub" id="profileSub">Коллекционер подарков</div>
+      </div>
+    </div>
+    <div class="inventory-title">🎒 Инвентарь <span id="invCount">(0)</span></div>
+    <div class="inventory-grid" id="inventoryGrid"></div>
+    <div class="empty-inventory" id="emptyInventory">
+      <span class="emoji">📦</span>
+      У вас пока нет подарков.<br>Загляните в магазин!
+    </div>
   </div>
 
-  <!-- Нижнее меню -->
   <div class="bottom-nav">
     <div class="nav-item active" onclick="openPage('rocket', this)">
-      <span class="icon">🚀</span>
-      <span>Ракетка</span>
+      <svg viewBox="0 0 24 24"><path d="M12 2c-3.6 2.1-5.2 5.7-5.2 9.2 0 2.6 1.6 5 3.2 7l2-2 2 2c1.6-2 3.2-4.4 3.2-7C17.2 7.7 15.6 4.1 12 2z"/><circle cx="12" cy="9.2" r="1.9"/><path d="M7 16l-2 4 4-2M17 16l2 4-4-2"/></svg>
+      <span>Соло</span>
+    </div>
+    <div class="nav-item" onclick="openPage('pvp', this)">
+      <svg viewBox="0 0 24 24"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M9.5 17.5L21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6"/><path d="M8 16l-4 4"/><path d="M5 21l-2-2"/></svg>
+      <span>PvP</span>
     </div>
     <div class="nav-item" onclick="openPage('mines', this)">
-      <span class="icon">💣</span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
       <span>Мины</span>
     </div>
     <div class="nav-item" onclick="openPage('shop', this)">
-      <span class="icon">🛒</span>
+      <svg viewBox="0 0 24 24"><path d="M7 18a2 2 0 100 4 2 2 0 000-4zm10 0a2 2 0 100 4 2 2 0 000-4z"/><path d="M7 6h13l-2 7H9L7 6z"/><path d="M5 4H3v2h2l3 8h10l2-7"/></svg>
       <span>Магазин</span>
     </div>
-    <div class="nav-item" onclick="openPage('pvp', this)">
-      <span class="icon">⚔️</span>
-      <span>PvP</span>
-    </div>
     <div class="nav-item" onclick="openPage('profile', this)">
-      <span class="icon">👤</span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1.5c0-3 3.5-5.5 8-5.5s8 2.5 8 5.5V21"/></svg>
       <span>Профиль</span>
     </div>
   </div>
 
+  <div class="modal-overlay" id="betModal">
+    <div class="modal">
+      <div class="modal-title">Введите ставку</div>
+      <div class="modal-sub" id="modalSub">Валюта: ⭐ Звёзды</div>
+      <div class="modal-input-wrap">
+        <input type="number" class="modal-input" id="betInput" placeholder="0" inputmode="decimal">
+        <span class="modal-cur" id="modalCur">⭐</span>
+      </div>
+      <div class="modal-hint" id="modalHint"></div>
+      <div class="modal-buttons">
+        <button class="modal-btn cancel" onclick="closeBetModal()">Отмена</button>
+        <button class="modal-btn confirm" onclick="confirmBet()">Поставить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== STAKE PICKER MODAL ===== -->
+  <div class="modal-overlay" id="stakeModal">
+    <div class="modal">
+      <div class="modal-title">🎁 Выбор подарка для игры</div>
+      <div class="modal-sub">Подарок станет ставкой раунда в GRAM. Заберёте на иксе — вернётся + прибыль GRAM</div>
+      <div class="stake-list" id="stakeList"></div>
+      <div class="modal-buttons" style="margin-top:14px;">
+        <button class="modal-btn cancel" onclick="closeStakePicker()">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
   <script>
     const tg = window.Telegram.WebApp;
     tg.ready();
-    tg.expand(); // развернуть на весь экран
+    tg.expand();
+
+    const user = tg.initDataUnsafe?.user;
+    if (user) {
+      document.getElementById('userName').textContent = `Привет, ${user.first_name}!`;
+      const av = document.getElementById('profileAvatar');
+      if (user.photo_url) av.innerHTML = `<img src="${user.photo_url}" alt="">`;
+      else av.textContent = (user.first_name || '?').charAt(0).toUpperCase();
+    }
+
+    function svgPlaceholder(color, label) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="${color[0]}"/><stop offset="1" stop-color="${color[1]}"/>
+        </linearGradient></defs>
+        <rect width="200" height="200" fill="url(#g)"/>
+        <text x="100" y="118" font-family="Arial, sans-serif" font-size="72" font-weight="900"
+              text-anchor="middle" fill="rgba(255,255,255,0.9)">${label}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    const NFT_CATALOG = [
+      { id: 'plush_pepe', name: 'Plush Pepe', image: 'https://nft.fragment.com/gift/plushpepe-239.medium.jpg', fallback: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#3ddc84','#1a7a4a'], '🐸'), priceGram: 8164.0, priceStar: 816400 },
+      { id: 'heart_lockets', name: 'Heart Lockets', image: 'https://nft.fragment.com/gift/heartlockets-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff5c8a','#a01a3a'], '💝'), priceGram: 1849.0, priceStar: 184900 },
+      { id: 'resistance_dog', name: 'Resistance Dog', image: 'https://nft.fragment.com/gift/resistancedog-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9a3a','#7a3a1a'], '🐕'), priceGram: 567.0, priceStar: 56700 },
+      { id: 'durov_cap', name: "Durov's Cap", image: 'https://nft.fragment.com/gift/durovscap-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#58bfff','#165a99'], '🧢'), priceGram: 500.0, priceStar: 50000 },
+      { id: 'precious_peaches', name: 'Precious Peaches', image: 'https://nft.fragment.com/gift/preciouspeaches-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1629828874514-8b1b0e6e0b1e?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ffb15c','#a05a1a'], '🍑'), priceGram: 325.0, priceStar: 32500 },
+      { id: 'scared_cat', name: 'Scared Cat', image: 'https://nft.fragment.com/gift/scaredcat-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c08cff','#5a2a9a'], '🐱'), priceGram: 320.0, priceStar: 32000 },
+      { id: 'hoarse_horses', name: 'Hoarse Horses', image: 'https://nft.fragment.com/gift/hoarsehorses-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1553284965-83fd3e82fa5a?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#8ea9cb','#3a4a6a'], '🐴'), priceGram: 155.0, priceStar: 15500 },
+      { id: 'astral_shard', name: 'Astral Shard', image: 'https://nft.fragment.com/gift/astralshard-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#7be3ff','#1a4a7a'], '✦'), priceGram: 149.0, priceStar: 14900 },
+      { id: 'loot_bag', name: 'Loot Bag', image: 'https://nft.fragment.com/gift/lootbag-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ffd24a','#a07a1a'], '💰'), priceGram: 140.0, priceStar: 14000 },
+      { id: 'perfume_bottles', name: 'Perfume Bottles', image: 'https://nft.fragment.com/gift/perfumebottles-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9ad2','#9a2a6a'], '🧴'), priceGram: 99.0, priceStar: 9900 },
+      { id: 'kissed_frog', name: 'Kissed Frog', image: 'https://nft.fragment.com/gift/kissedfrog-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1559253664-ca249d4608c6?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#7be3a0','#1a7a4a'], '🐸'), priceGram: 88.0, priceStar: 8800 },
+      { id: 'swiss_watch', name: 'Swiss Watch', image: 'https://nft.fragment.com/gift/swisswatch-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#cfe0ff','#3a4a6a'], '⌚'), priceGram: 80.0, priceStar: 8000 },
+      { id: 'sharp_tongues', name: 'Sharp Tongues', image: 'https://nft.fragment.com/gift/sharptongues-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff8a8a','#8a2a2a'], '👅'), priceGram: 64.98, priceStar: 6498 },
+      { id: 'vintage_cigars', name: 'Vintage Cigars', image: 'https://nft.fragment.com/gift/vintagecigars-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1522336572468-97b06e8ef143?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c98a5a','#5a2a1a'], '🚬'), priceGram: 60.0, priceStar: 6000 },
+      { id: 'voodoo_dolls', name: 'Voodoo Dolls', image: 'https://nft.fragment.com/gift/voodoodolls-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1509909756405-be0199881695?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c08cff','#4a2a6a'], '🪆'), priceGram: 59.0, priceStar: 5900 },
+      { id: 'diamond_rings', name: 'Diamond Rings', image: 'https://nft.fragment.com/gift/diamondrings-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#7be3ff','#1a4a7a'], '💍'), priceGram: 54.8, priceStar: 5480 },
+      { id: 'signet_rings', name: 'Signet Rings', image: 'https://nft.fragment.com/gift/signetrings-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1573408301185-9146fe634ad0?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ffd24a','#7a5a1a'], '💍'), priceGram: 44.99, priceStar: 4499 },
+      { id: 'toy_bears', name: 'Toy Bears', image: 'https://nft.fragment.com/gift/toybear-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1560859251-d563a49c5e4a?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c98a5a','#5a2a1a'], '🧸'), priceGram: 44.0, priceStar: 4400 },
+      { id: 'snoop_cigars', name: 'Snoop Cigars', image: 'https://nft.fragment.com/gift/snoopcigars-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1522336572468-97b06e8ef143?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c98a5a','#5a2a1a'], '🚬'), priceGram: 21.9, priceStar: 2190 },
+      { id: 'myth_masks', name: 'Myth Masks', image: 'https://nft.fragment.com/gift/mythmask-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1509909756405-be0199881695?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c08cff','#4a2a6a'], '🎭'), priceGram: 12.5, priceStar: 1250 },
+      { id: 'liberty_figures', name: 'Liberty Figures', image: 'https://nft.fragment.com/gift/libertyfigures-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1605130284535-11dd9eedc58a?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#7be3a0','#1a5a3a'], '🗽'), priceGram: 9.9, priceStar: 990 },
+      { id: 'winter_wreaths', name: 'Winter Wreaths', image: 'https://nft.fragment.com/gift/winterwreaths-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#7be3a0','#1a5a3a'], '🎄'), priceGram: 8.0, priceStar: 800 },
+      { id: 'jelly_bunny', name: 'Jelly Bunny', image: 'https://nft.fragment.com/gift/jellybunny-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1585110396000-c9ffd4e4b308?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9ad2','#9a2a6a'], '🐰'), priceGram: 8.0, priceStar: 800 },
+      { id: 'chill_flames', name: 'Chill Flames', image: 'https://nft.fragment.com/gift/chillflame-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9a3a','#7a2a1a'], '🔥'), priceGram: 6.98, priceStar: 698 },
+      { id: 'snoop_dogg', name: 'Snoop Dogg', image: 'https://nft.fragment.com/gift/snoopdogg-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c98a5a','#5a2a1a'], '🎤'), priceGram: 6.0, priceStar: 600 },
+      { id: 'witch_hat', name: 'Witch Hat', image: 'https://nft.fragment.com/gift/witchhat-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1509557965875-bc8f7b3e1f5e?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#c08cff','#4a2a6a'], '🧙'), priceGram: 6.0, priceStar: 600 },
+      { id: 'b_day_candle', name: 'B-Day Candle', image: 'https://nft.fragment.com/gift/bdaycandle-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9ad2','#9a2a6a'], '🕯'), priceGram: 5.0, priceStar: 500 },
+      { id: 'santa_hat', name: 'Santa Hat', image: 'https://nft.fragment.com/gift/santahat-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1512389142860-9c449e58a543?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff5c5c','#8a1a1a'], '🎅'), priceGram: 5.0, priceStar: 500 },
+      { id: 'lol_pop', name: 'Lol Pop', image: 'https://nft.fragment.com/gift/lolpop-1.medium.jpg', fallback: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?auto=format&fit=crop&w=400&q=80', svg: svgPlaceholder(['#ff9ad2','#9a2a6a'], '🍭'), priceGram: 4.0, priceStar: 400 }
+    ];
+
+    let balance = 1000;
+    let gramBalance = 100.00;
+    let bet = 10;
+    let activeBet = { type: 'star', amount: 10, giftUid: null, giftNft: null };
+
+    let multiplier = 1.00;
+    let gameRunning = false;
+    let crashPoint = 1.5;
+    let timer = null;
+    let startTime = 0;
+    let cashedOut = false;
+    let lockedMultiplier = 0;
+
+    let currentX = 22;
+    let currentY = 22;
+    let stageW = 320;
+    let stageH = 290;
+
+    let inventory = [];
+    let nextUid = 1;
+
+    const balanceEl = document.getElementById('balance');
+    const gramBalanceEl = document.getElementById('gramBalance');
+    const betValueEl = document.getElementById('betValue');
+    const multEl = document.getElementById('multiplier');
+    const statusEl = document.getElementById('status');
+    const ifHeldEl = document.getElementById('ifHeld');
+    const startBtn = document.getElementById('startBtn');
+    const cashoutBtn = document.getElementById('cashoutBtn');
+    const rocketIcon = document.getElementById('rocketIcon');
+    const rocketGlow = document.getElementById('rocketGlow');
+    const explosion = document.getElementById('explosion');
+    const gameOverBox = document.getElementById('gameOverBox');
+    const historyEl = document.getElementById('history');
+    const stage = document.getElementById('stage');
+    const modeStar = document.getElementById('modeStar');
+    const modeGram = document.getElementById('modeGram');
+    const modeNft = document.getElementById('modeNft');
+    const minusBtn = document.getElementById('minusBtn');
+    const plusBtn = document.getElementById('plusBtn');
+    const presetsEl = document.getElementById('presets');
+    const betModal = document.getElementById('betModal');
+    const betInput = document.getElementById('betInput');
+    const modalSub = document.getElementById('modalSub');
+    const modalCur = document.getElementById('modalCur');
+    const modalHint = document.getElementById('modalHint');
+    const trailEl = document.getElementById('trail');
+    const toastEl = document.getElementById('toast');
+
+    const shopStarBal = document.getElementById('shopStarBal');
+    const shopGramBal = document.getElementById('shopGramBal');
+    const nftGrid = document.getElementById('nftGrid');
+    const inventoryGrid = document.getElementById('inventoryGrid');
+    const emptyInventory = document.getElementById('emptyInventory');
+    const invCount = document.getElementById('invCount');
+    const stakeModal = document.getElementById('stakeModal');
+    const stakeList = document.getElementById('stakeList');
+
+    function showToast(msg, type = '') {
+      toastEl.textContent = msg;
+      toastEl.className = 'toast show ' + type;
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() => { toastEl.classList.remove('show'); }, 2200);
+    }
+
+    window.handleImgError = function(img, fallback, svg) {
+      const stage = img.dataset.stage || '0';
+      if (stage === '0') {
+        img.dataset.stage = '1';
+        img.src = fallback;
+      } else if (stage === '1') {
+        img.dataset.stage = '2';
+        img.src = svg;
+      } else {
+        img.style.display = 'none';
+      }
+    };
+
+    function isNftMode() {
+      return activeBet.type === 'nft' && activeBet.giftUid != null && activeBet.giftNft != null;
+    }
+
+    function getActiveNft() {
+      if (!isNftMode()) return null;
+      const inst = inventory.find(i => i.uid === activeBet.giftUid);
+      if (!inst) return activeBet.giftNft;
+      const nft = NFT_CATALOG.find(n => n.id === inst.id);
+      return nft || activeBet.giftNft;
+    }
+
+    /* ===== ПРИБЫЛЬ ОТ ПОДАРКА (без возврата самой стоимости) ===== */
+    function nftProfit(nft, mult) {
+      // На 2x подарок за 5 GRAM даёт 5 GRAM прибыли (5 * (2-1))
+      return Math.max(0, nft.priceGram * (mult - 1));
+    }
+
+    /* ===== ОБНОВЛЕНИЕ UI ===== */
+    function updateUI() {
+      balanceEl.textContent = balance.toFixed(0);
+      gramBalanceEl.textContent = gramBalance.toFixed(2);
+      multEl.textContent = multiplier.toFixed(2) + 'x';
+      shopStarBal.textContent = balance.toFixed(0);
+      shopGramBal.textContent = gramBalance.toFixed(2);
+
+      if (isNftMode()) {
+        const nft = getActiveNft();
+        const profit = nftProfit(nft, multiplier);
+        modeStar.className = 'mode-btn locked';
+        modeGram.className = 'mode-btn locked';
+        modeNft.className = 'mode-btn active-nft';
+        betValueEl.className = 'bet-value gift-active';
+        betValueEl.innerHTML = `
+          <img class="gift-img" src="${nft.image}" alt=""
+               onerror="handleImgError(this, '${nft.fallback}', '${nft.svg}')">
+          <div class="gift-text">
+            <div class="gift-name">${nft.name}</div>
+            <div class="gift-price">${nft.priceGram.toFixed(1)} GRAM × ${multiplier.toFixed(2)}x → +${profit.toFixed(1)} GRAM</div>
+          </div>
+        `;
+        minusBtn.disabled = true;
+        plusBtn.disabled = true;
+        presetsEl.classList.add('locked');
+      } else {
+        modeStar.className = 'mode-btn' + (activeBet.type === 'star' ? ' active-star' : '');
+        modeGram.className = 'mode-btn' + (activeBet.type === 'gram' ? ' active-gram' : '');
+        modeNft.className = 'mode-btn';
+        betValueEl.className = 'bet-value';
+        betValueEl.innerHTML = `Ставка: <span id="betAmount">${activeBet.type === 'gram' ? (+activeBet.amount).toFixed(1) : Math.round(activeBet.amount)}</span> <span id="betCur">${activeBet.type === 'star' ? '⭐' : '💎'}</span>`;
+        minusBtn.disabled = false;
+        plusBtn.disabled = false;
+        presetsEl.classList.remove('locked');
+      }
+
+      // Обновляем «если бы не забрал» для всех режимов
+      updateIfHeld();
+    }
+
+    function renderPresets() {
+      if (isNftMode()) { presetsEl.innerHTML = ''; return; }
+      const values = activeBet.type === 'gram' ? [0.5, 1, 5, 10] : [1, 10, 50, 100];
+      presetsEl.innerHTML = values.map(v =>
+        `<div class="preset" onclick="setBet(${v})">${activeBet.type === 'gram' ? v.toFixed(1) : v}</div>`
+      ).join('');
+    }
+
+    function setMode(mode) {
+      if (gameRunning) { showToast('Игра уже идёт', 'error'); return; }
+      if (isNftMode()) return;
+      if (mode === 'nft') { openStakePicker(); return; }
+      activeBet.type = mode;
+      activeBet.giftUid = null;
+      activeBet.giftNft = null;
+      const maxBal = mode === 'star' ? balance : gramBalance;
+      if (mode === 'gram') { bet = Math.max(0.5, Math.min(bet, maxBal)); bet = Math.round(bet * 2) / 2; }
+      else { bet = Math.max(1, Math.min(Math.round(bet), Math.floor(maxBal))); bet = Math.round(bet); }
+      activeBet.amount = bet;
+      renderPresets();
+      updateUI();
+    }
+
+    function changeBet(delta) {
+      if (gameRunning || isNftMode()) return;
+      if (activeBet.type === 'gram') {
+        const maxBal = gramBalance;
+        bet = Math.max(0.5, Math.min(bet + delta * 0.5, maxBal));
+        bet = Math.round(bet * 2) / 2;
+      } else {
+        const maxBal = Math.floor(balance);
+        bet = Math.max(1, Math.min(bet + delta, maxBal));
+        bet = Math.round(bet);
+      }
+      activeBet.amount = bet;
+      updateUI();
+    }
+
+    function setBet(value) {
+      if (gameRunning || isNftMode()) return;
+      if (activeBet.type === 'gram') { bet = Math.max(0.5, Math.min(value, gramBalance)); bet = Math.round(bet * 2) / 2; }
+      else { bet = Math.max(1, Math.min(value, Math.floor(balance))); bet = Math.round(bet); }
+      activeBet.amount = bet;
+      updateUI();
+    }
+
+    function onBetValueClick() {
+      if (isNftMode()) openStakePicker();
+      else openBetModal();
+    }
+
+    function openBetModal() {
+      if (gameRunning) { tg.showAlert('Игра уже идёт — дождитесь окончания раунда'); return; }
+      if (isNftMode()) { showToast('Сначала снимите подарок со ставки', 'error'); return; }
+      const isGram = activeBet.type === 'gram';
+      modalSub.textContent = isGram ? 'Валюта: 💎 GRAM' : 'Валюта: ⭐ Звёзды';
+      modalCur.textContent = isGram ? '💎' : '⭐';
+      const minBet = isGram ? 0.5 : 1;
+      const maxBet = isGram ? gramBalance : Math.floor(balance);
+      modalHint.textContent = `Мин: ${isGram ? '0.5' : '1'} · Макс: ${isGram ? maxBet.toFixed(2) : maxBet}`;
+      betInput.value = isGram ? (+bet).toFixed(1) : Math.round(bet);
+      betInput.step = isGram ? '0.1' : '1';
+      betInput.min = minBet; betInput.max = maxBet;
+      betModal.classList.add('show');
+      setTimeout(() => betInput.focus(), 50);
+    }
+    function closeBetModal() { betModal.classList.remove('show'); }
+
+    function confirmBet() {
+      if (gameRunning) { closeBetModal(); tg.showAlert('Игра уже идёт'); return; }
+      const isGram = activeBet.type === 'gram';
+      const minBet = isGram ? 0.5 : 1;
+      const maxBet = isGram ? gramBalance : Math.floor(balance);
+      let val = parseFloat(betInput.value.replace(',', '.'));
+      if (isNaN(val)) { tg.showAlert('Введите число'); return; }
+      if (val < minBet) { tg.showAlert(`Минимальная ставка: ${minBet} ${isGram ? 'GRAM' : '⭐'}`); return; }
+      if (val > maxBet) { tg.showAlert(`Максимальная ставка: ${maxBet} ${isGram ? 'GRAM' : '⭐'}`); return; }
+      if (isGram) bet = Math.round(val * 100) / 100; else bet = Math.round(val);
+      activeBet.amount = bet;
+      updateUI(); closeBetModal();
+    }
+
+    function resetRocket() {
+      const rect = stage.getBoundingClientRect();
+      stageW = rect.width; stageH = rect.height;
+      currentX = 22; currentY = 22;
+      rocketIcon.style.left = currentX + 'px';
+      rocketIcon.style.bottom = currentY + 'px';
+      rocketIcon.classList.remove('crashed', 'flying');
+      rocketGlow.classList.remove('crashed');
+      rocketGlow.style.left = (currentX + 27) + 'px';
+      rocketGlow.style.bottom = (currentY + 27) + 'px';
+      explosion.classList.remove('boom');
+      multEl.classList.remove('crashed');
+      trailEl.style.width = '0px';
+      trailEl.classList.remove('crashed');
+      trailEl.style.left = '34px';
+      trailEl.style.bottom = '34px';
+    }
+
+    /* ===== ГЕНЕРАЦИЯ КРАШ-ТОЧКИ =====
+       80% — 1.00x–6.00x
+       15% — 6.00x–10.00x
+        5% — 10.00x–100.00x
+    ===================================================== */
+    function randomCrashPoint() {
+      const r = Math.random();
+      if (r < 0.80) return 1.00 + Math.random() * 5.00;
+      else if (r < 0.95) return 6.00 + Math.random() * 4.00;
+      else return 10.00 * Math.pow(10, Math.random());
+    }
+
+    /* ===== СТАРТ ИГРЫ ===== */
+    function startGame() {
+      if (gameRunning) return;
+
+      if (isNftMode()) {
+        const uid = activeBet.giftUid;
+        const nft = activeBet.giftNft;
+        const idx = inventory.findIndex(i => i.uid === uid);
+        if (idx === -1) { showToast('Подарок не найден в инвентаре', 'error'); return; }
+        inventory.splice(idx, 1);
+        statusEl.textContent = `Ракета «${nft.name}» взлетает... (ставка: ${nft.priceGram.toFixed(1)} GRAM)`;
+      } else {
+        const maxBal = activeBet.type === 'star' ? balance : gramBalance;
+        if (activeBet.amount > maxBal) { tg.showAlert('Недостаточно средств'); return; }
+        if (activeBet.type === 'star') balance -= activeBet.amount;
+        else { gramBalance -= activeBet.amount; gramBalance = +gramBalance.toFixed(2); }
+        statusEl.textContent = 'Ракета взлетает...';
+      }
+
+      gameRunning = true;
+      cashedOut = false;
+      lockedMultiplier = 0;
+      multiplier = 1.00;
+      startTime = Date.now();
+      multEl.classList.remove('crashed');
+      gameOverBox.classList.remove('show');
+      ifHeldEl.innerHTML = '';
+
+      startBtn.disabled = true;
+      cashoutBtn.disabled = false;
+      resetRocket();
+      rocketIcon.classList.add('flying');
+      updateUI();
+      renderInventory();
+      renderStakeList();
+
+      crashPoint = randomCrashPoint();
+
+      timer = setInterval(() => {
+        const elapsed = (Date.now() - startTime) / 1000;
+        multiplier = 1 + Math.pow(elapsed, 1.1) * 0.18;
+        if (multiplier >= crashPoint) { crashGame(); return; }
+        updateUI();
+        const progress = Math.min(elapsed / 7, 1);
+        const targetX = stageW * 0.70;
+        const targetY = stageH * 0.70;
+        currentX = 22 + (targetX - 22) * progress;
+        currentY = 22 + (targetY - 22) * progress;
+        rocketIcon.style.left = currentX + 'px';
+        rocketIcon.style.bottom = currentY + 'px';
+        rocketGlow.style.left = (currentX + 27) + 'px';
+        rocketGlow.style.bottom = (currentY + 27) + 'px';
+        const dist = Math.hypot(currentX - 22, currentY - 22);
+        trailEl.style.width = dist + 'px';
+        trailEl.style.left = '34px';
+        trailEl.style.bottom = '34px';
+      }, 40);
+    }
+
+    /* ===== «ЕСЛИ БЫ НЕ ЗАБРАЛ» ===== */
+    function updateIfHeld() {
+      if (!gameRunning) return;
+      if (isNftMode()) {
+        const nft = getActiveNft();
+        const profit = nftProfit(nft, multiplier);
+        ifHeldEl.innerHTML = `Если бы не забрал: <b>+${profit.toFixed(1)} GRAM</b> (на ${multiplier.toFixed(2)}x)`;
+      } else if (activeBet.type === 'gram') {
+        const profit = activeBet.amount * multiplier;
+        ifHeldEl.innerHTML = `Если бы не забрал: <b>${profit.toFixed(2)} GRAM</b> (на ${multiplier.toFixed(2)}x)`;
+      } else {
+        const profit = Math.round(activeBet.amount * multiplier);
+        ifHeldEl.innerHTML = `Если бы не забрал: <b>${profit} ⭐</b> (на ${multiplier.toFixed(2)}x)`;
+      }
+    }
+
+    /* ===== КРАШ ===== */
+    function crashGame() {
+      clearInterval(timer);
+      const wasCashedOut = cashedOut;
+      gameRunning = false;
+      multiplier = crashPoint;
+      multEl.classList.add('crashed');
+      rocketIcon.classList.remove('flying');
+      rocketIcon.classList.add('crashed');
+      rocketGlow.classList.add('crashed');
+      gameOverBox.classList.add('show');
+      startBtn.disabled = false;
+      cashoutBtn.disabled = true;
+      trailEl.classList.add('crashed');
+      explosion.style.left = (currentX + 27) + 'px';
+      explosion.style.bottom = (currentY + 27) + 'px';
+      explosion.classList.add('boom');
+
+      if (isNftMode()) {
+        const nft = getActiveNft();
+        if (wasCashedOut) {
+          const peak = nftProfit(nft, crashPoint).toFixed(1) + ' GRAM';
+          ifHeldEl.innerHTML = `Пик: <b>${crashPoint.toFixed(2)}x</b> — если бы не забрал: <b>+${peak}</b>`;
+          statusEl.textContent = `Взорвалась на ${crashPoint.toFixed(2)}x (вы забрали x${lockedMultiplier.toFixed(2)})`;
+        } else {
+          ifHeldEl.innerHTML = '';
+          statusEl.textContent = `Подарок «${nft.name}» сгорел! Ракета взорвалась.`;
+        }
+        activeBet = { type: 'star', amount: bet, giftUid: null, giftNft: null };
+      } else {
+        if (wasCashedOut) {
+          const peak = activeBet.type === 'star'
+            ? Math.round(activeBet.amount * crashPoint) + ' ⭐'
+            : (activeBet.amount * crashPoint).toFixed(2) + ' GRAM';
+          ifHeldEl.innerHTML = `Пик: <b>${crashPoint.toFixed(2)}x</b> — если бы не забрал: <b>${peak}</b>`;
+          statusEl.textContent = `Ракета взорвалась на ${crashPoint.toFixed(2)}x (вы забрали x${lockedMultiplier.toFixed(2)})`;
+        } else {
+          ifHeldEl.innerHTML = '';
+          statusEl.textContent = 'Ракета взорвалась! Попробуйте снова.';
+        }
+      }
+
+      addHistory(crashPoint.toFixed(2) + 'x', true);
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+      multEl.textContent = crashPoint.toFixed(2) + 'x';
+      renderInventory();
+      renderPresets();
+      updateUI();
+    }
+
+    /* ===== ЗАБРАТЬ ===== */
+    function cashOut() {
+      if (!gameRunning || cashedOut) return;
+      cashedOut = true;
+      lockedMultiplier = multiplier;
+
+      if (isNftMode()) {
+        const nft = getActiveNft();
+        const uid = activeBet.giftUid;
+        // Прибыль = стоимость × (икс − 1). На 2x подарок за 5 GRAM даёт 5 GRAM.
+        const profit = +(nft.priceGram * (lockedMultiplier - 1)).toFixed(2);
+        gramBalance = +(gramBalance + profit).toFixed(2);
+        inventory.push({ uid: uid, id: nft.id });
+        activeBet = { type: 'star', amount: bet, giftUid: null, giftNft: null };
+        statusEl.textContent = `«${nft.name}» вернулся! +${profit.toFixed(1)} GRAM (x${lockedMultiplier.toFixed(2)})`;
+        showToast(`🎉 Подарок возвращён + ${profit.toFixed(1)} GRAM!`, 'success');
+      } else {
+        if (activeBet.type === 'star') {
+          const win = Math.round(activeBet.amount * lockedMultiplier);
+          balance += win;
+          statusEl.textContent = `Вы забрали ${win} ⭐ (x${lockedMultiplier.toFixed(2)}). Ракета летит дальше...`;
+        } else {
+          const win = +(activeBet.amount * lockedMultiplier).toFixed(2);
+          gramBalance += win;
+          gramBalance = +gramBalance.toFixed(2);
+          statusEl.textContent = `Вы забрали ${win} GRAM (x${lockedMultiplier.toFixed(2)}). Ракета летит дальше...`;
+        }
+      }
+
+      updateUI();
+      cashoutBtn.disabled = true;
+      addHistory(lockedMultiplier.toFixed(2) + 'x', false);
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      renderInventory();
+      renderPresets();
+    }
+
+    function addHistory(text, isCrash) {
+      const chip = document.createElement('div');
+      chip.className = 'chip';
+      chip.textContent = text;
+      if (isCrash) chip.style.color = '#ff8a8a';
+      historyEl.prepend(chip);
+      if (historyEl.children.length > 8) historyEl.lastChild.remove();
+    }
+
+    /* =====================================================
+       SHOP
+    ===================================================== */
+    function renderShop() {
+      nftGrid.innerHTML = NFT_CATALOG.map(nft => `
+        <div class="nft-card">
+          <div class="nft-img-wrap">
+            <img class="nft-img" src="${nft.image}" alt="${nft.name}" loading="lazy"
+                 onerror="handleImgError(this, '${nft.fallback}', '${nft.svg}')">
+          </div>
+          <div class="nft-info">
+            <div class="nft-name">${nft.name}</div>
+            <div class="nft-prices">
+              <button class="nft-price-btn price-star" onclick="buyNFT('${nft.id}','star')">
+                ⭐ ${nft.priceStar}
+              </button>
+              <button class="nft-price-btn price-gram" onclick="buyNFT('${nft.id}','gram')">
+                💎 ${nft.priceGram.toFixed(1)}
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function buyNFT(id, payWith) {
+      const nft = NFT_CATALOG.find(n => n.id === id);
+      if (!nft) return;
+
+      if (payWith === 'star') {
+        if (balance < nft.priceStar) { showToast(`Недостаточно ⭐ (нужно ${nft.priceStar})`, 'error'); return; }
+        balance -= nft.priceStar;
+      } else {
+        if (gramBalance < nft.priceGram) { showToast(`Недостаточно 💎 (нужно ${nft.priceGram.toFixed(1)})`, 'error'); return; }
+        gramBalance = +(gramBalance - nft.priceGram).toFixed(2);
+      }
+
+      inventory.push({ uid: nextUid++, id: nft.id });
+      updateUI();
+      renderInventory();
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      showToast(`✅ «${nft.name}» добавлен в инвентарь!`, 'success');
+    }
+
+    /* =====================================================
+       INVENTORY
+    ===================================================== */
+    function renderInventory() {
+      invCount.textContent = `(${inventory.length})`;
+      if (inventory.length === 0) {
+        inventoryGrid.innerHTML = '';
+        emptyInventory.style.display = 'block';
+        return;
+      }
+      emptyInventory.style.display = 'none';
+      inventoryGrid.innerHTML = inventory.map(inst => {
+        const nft = NFT_CATALOG.find(n => n.id === inst.id);
+        if (!nft) return '';
+        const isStaked = activeBet.type === 'nft' && activeBet.giftUid === inst.uid;
+        return `
+          <div class="inv-card ${isStaked ? 'staked' : ''}">
+            <div class="inv-img-wrap">
+              <img class="inv-img" src="${nft.image}" alt="${nft.name}" loading="lazy"
+                   onerror="handleImgError(this, '${nft.fallback}', '${nft.svg}')">
+            </div>
+            <div class="inv-info">
+              <div class="inv-name">${nft.name}</div>
+              <div class="inv-price">⭐ ${nft.priceStar} · <span class="g">💎 ${nft.priceGram.toFixed(1)}</span></div>
+              <button class="inv-stake-btn ${isStaked ? 'used' : ''}" onclick="stakeGift(${inst.uid})">
+                ${isStaked ? '✓ В игре' : '🚀 В краш'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function stakeGift(uid) {
+      if (gameRunning) { showToast('Игра уже идёт', 'error'); return; }
+      if (activeBet.type === 'nft' && activeBet.giftUid === uid) {
+        activeBet = { type: 'star', amount: bet, giftUid: null, giftNft: null };
+        showToast('Подарок снят со ставки', '');
+      } else {
+        const inst = inventory.find(i => i.uid === uid);
+        const nft = inst ? NFT_CATALOG.find(n => n.id === inst.id) : null;
+        if (!nft) return;
+        activeBet = { type: 'nft', amount: 0, giftUid: uid, giftNft: nft };
+        showToast(`🚀 «${nft.name}» поставлен на краш!`, 'success');
+      }
+      renderPresets();
+      renderInventory();
+      renderStakeList();
+      updateUI();
+      if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+    }
+
+    /* =====================================================
+       STAKE PICKER MODAL
+    ===================================================== */
+    function openStakePicker() {
+      if (gameRunning) { showToast('Игра уже идёт', 'error'); return; }
+      if (inventory.length === 0) {
+        showToast('Сначала купите подарок в магазине', 'error');
+        return;
+      }
+      renderStakeList();
+      stakeModal.classList.add('show');
+    }
+
+    function closeStakePicker() { stakeModal.classList.remove('show'); }
+
+    function renderStakeList() {
+      const activeUid = activeBet.type === 'nft' ? activeBet.giftUid : null;
+      const uniqueIds = [...new Set(inventory.map(i => i.id))];
+      stakeList.innerHTML = uniqueIds.map(id => {
+        const nft = NFT_CATALOG.find(n => n.id === id);
+        if (!nft) return '';
+        const count = inventory.filter(i => i.id === id).length;
+        const isStaked = inventory.some(i => i.id === id && i.uid === activeUid);
+        return `
+          <div class="stake-item ${isStaked ? 'active' : ''}" onclick="selectStakeById('${id}')">
+            <img src="${nft.image}" alt="${nft.name}"
+                 onerror="handleImgError(this, '${nft.fallback}', '${nft.svg}')">
+            <div class="stake-item-info">
+              <div class="stake-item-name">${nft.name}${count > 1 ? ` ×${count}` : ''}${isStaked ? ' 🚀' : ''}</div>
+              <div class="stake-item-price">💎 ${nft.priceGram.toFixed(1)} GRAM · ⭐ ${nft.priceStar}</div>
+            </div>
+            ${isStaked ? '<div class="stake-item-check">✓</div>' : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectStakeById(nftId) {
+      const inst = inventory.find(i => i.id === nftId);
+      if (!inst) return;
+      stakeGift(inst.uid);
+      closeStakePicker();
+    }
 
     function openPage(id, el) {
-      // скрыть все страницы
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      el.classList.add('active');
+      if (id === 'shop') renderShop();
+      if (id === 'profile') renderInventory();
+      if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+    }
+
+    window.addEventListener('resize', () => { if (!gameRunning) resetRocket(); });
+    betModal.addEventListener('click', (e) => { if (e.target === betModal) closeBetModal(); });
+    stakeModal.addEventListener('click', (e) => { if (e.target === stakeModal) closeStakePicker(); });
+
+    renderPresets();
+    resetRocket();
+    updateUI();
+    renderShop();
+    renderInventory();
+  </script>
+</body>
+</html>
