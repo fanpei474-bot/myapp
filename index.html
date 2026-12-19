@@ -1,348 +1,153 @@
-import asyncio
-import uuid
-from aiogram import Router, F
-from aiogram.types import Message, CallbackQuery, InlineKeyboardButton
-from aiogram.fsm.context import FSMContext
-from aiogram.fsm.state import State, StatesGroup
-from aiogram.utils.keyboard import InlineKeyboardBuilder
+import os
+import sys
+import subprocess
 
-from database import get_balance, update_balance, log_bet, get_inventory, remove_from_inventory, add_to_inventory
-from keyboards import crash_bet_kb, crash_cashout_kb, main_menu
-from config import MAX_CRASH_STARS, MAX_CRASH_GRAMS
-from utils.provably_fair import create_fair_data, verify_crash
-
-router = Router()
-
-# Активные игры
-active_games = {}
-
-
-class CrashStates(StatesGroup):
-    waiting_custom = State()
-
-
-@router.message(F.text == "🚀 Ракета")
-async def crash_menu(message: Message):
-    stars, grams = await get_balance(message.from_user.id)
-    text = (
-        f"🚀 <b>Ракета (Crash)</b>\n\n"
-        f"Множитель растёт... забери до краша!\n\n"
-        f"💰 Баланс: <b>{stars:.0f} ★</b> | <b>{grams:.2f} г</b>\n\n"
-        f"⚠️ Лимиты:\n"
-        f"• Макс. {MAX_CRASH_STARS} ★\n"
-        f"• Макс. {MAX_CRASH_GRAMS} г\n\n"
-        f"🔒 Используется <b>Provably Fair</b>\n"
-        f"Выбери ставку:"
-    )
-    await message.answer(text, reply_markup=crash_bet_kb(), parse_mode="HTML")
-
-
-@router.callback_query(F.data.startswith("crash_bet:"))
-async def crash_place_bet(callback: CallbackQuery):
-    parts = callback.data.split(":")
-    currency = parts[1]
-    amount = float(parts[2])
-
-    if currency == "stars" and amount > MAX_CRASH_STARS:
-        await callback.answer(f"Максимум {MAX_CRASH_STARS} ★", show_alert=True)
-        return
-    if currency == "grams" and amount > MAX_CRASH_GRAMS:
-        await callback.answer(f"Максимум {MAX_CRASH_GRAMS} г", show_alert=True)
-        return
-
-    stars, grams = await get_balance(callback.from_user.id)
-    if currency == "stars" and stars < amount:
-        await callback.answer("Недостаточно ★", show_alert=True)
-        return
-    if currency == "grams" and grams < amount:
-        await callback.answer("Недостаточно грамм", show_alert=True)
-        return
-
-    # Списываем ставку
-    if currency == "stars":
-        ok = await update_balance(callback.from_user.id, stars_delta=-amount)
-    else:
-        ok = await update_balance(callback.from_user.id, grams_delta=-amount)
-
-    if not ok:
-        await callback.answer("Ошибка списания", show_alert=True)
-        return
-
-    # === PROVABLY FAIR ===
-    fair = create_fair_data()
-    game_id = str(uuid.uuid4())[:8]
-
-    active_games[game_id] = {
-        "user_id": callback.from_user.id,
-        "amount": amount,
-        "currency": currency,
-        "crash_point": fair["crash_point"],
-        "current_mult": 1.00,
-        "cashed_out": False,
-        "fair": fair,          # сохраняем все данные
-        "gift_item": None,
-    }
-
-    # Показываем хеш ДО игры
-    text = (
-        f"🚀 <b>Ракета запущена!</b>\n\n"
-        f"Ставка: <b>{amount} {'★' if currency == 'stars' else 'г'}</b>\n"
-        f"Множитель: <b>1.00x</b>\n\n"
-        f"🔒 <b>Provably Fair</b>\n"
-        f"<code>{fair['server_seed_hash'][:16]}...</code>\n\n"
-        f"Жми «Забрать»!"
-    )
-
-    await callback.message.edit_text(
-        text,
-        reply_markup=crash_cashout_kb(game_id),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-    asyncio.create_task(run_crash(callback, game_id))
-
-
-async def run_crash(callback: CallbackQuery, game_id: str):
-    game = active_games.get(game_id)
-    if not game:
-        return
-
-    mult = 1.00
-    step = 0.01
-    speed = 0.07
-
-    while mult < game["crash_point"] and not game["cashed_out"]:
-        await asyncio.sleep(speed)
-        mult += step
-
-        if mult > 2:
-            step = 0.02
-        if mult > 5:
-            step = 0.05
-        if mult > 10:
-            step = 0.1
-
-        game["current_mult"] = round(mult, 2)
-
-        try:
-            await callback.message.edit_text(
-                f"🚀 <b>Ракета летит!</b>\n\n"
-                f"Ставка: <b>{game['amount']} {'★' if game['currency'] == 'stars' else 'г'}</b>\n"
-                f"Множитель: <b>{game['current_mult']:.2f}x</b>\n\n"
-                f"🔒 <code>{game['fair']['server_seed_hash'][:16]}...</code>",
-                reply_markup=crash_cashout_kb(game_id),
-                parse_mode="HTML"
-            )
-        except Exception:
-            break
-
-        if game["cashed_out"]:
-            break
-
-    # Краш
-    if not game["cashed_out"]:
-        game["cashed_out"] = True
-        fair = game["fair"]
-
-        await log_bet(
-            game["user_id"], "crash", "money", game["amount"], game["currency"],
-            fair["crash_point"], "lose", -game["amount"]
-        )
-
-        text = (
-            f"💥 <b>КРАШ на {fair['crash_point']:.2f}x!</b>\n\n"
-            f"Ставка проиграна.\n\n"
-            f"🔒 <b>Provably Fair (проверка)</b>\n"
-            f"Server Seed:\n<code>{fair['server_seed']}</code>\n\n"
-            f"Server Seed Hash:\n<code>{fair['server_seed_hash']}</code>\n\n"
-            f"Client Seed: <code>{fair['client_seed']}</code>\n"
-            f"Nonce: <code>{fair['nonce']}</code>"
-        )
-
-        try:
-            await callback.message.edit_text(text, parse_mode="HTML")
-        except Exception:
-            pass
-
-        active_games.pop(game_id, None)
-
-
-@router.callback_query(F.data.startswith("crash_cashout:"))
-async def crash_cashout(callback: CallbackQuery):
-    game_id = callback.data.split(":")[1]
-    game = active_games.get(game_id)
-
-    if not game or game["user_id"] != callback.from_user.id:
-        await callback.answer("Игра не найдена", show_alert=True)
-        return
-
-    if game["cashed_out"]:
-        await callback.answer("Уже завершено", show_alert=True)
-        return
-
-    game["cashed_out"] = True
-    mult = game["current_mult"]
-    fair = game["fair"]
-    win = round(game["amount"] * mult, 2)
-    profit = win - game["amount"]
-
-    if game["currency"] == "stars":
-        await update_balance(callback.from_user.id, stars_delta=win)
-    else:
-        await update_balance(callback.from_user.id, grams_delta=win)
-
-    await log_bet(
-        game["user_id"], "crash", "money", game["amount"], game["currency"],
-        mult, "win", profit
-    )
-
-    text = (
-        f"✅ <b>Забрал на {mult:.2f}x!</b>\n\n"
-        f"Выигрыш: <b>{win} {'★' if game['currency'] == 'stars' else 'г'}</b>\n"
-        f"Профит: <b>+{profit:.2f}</b>\n\n"
-        f"🔒 <b>Provably Fair</b>\n"
-        f"Server Seed:\n<code>{fair['server_seed']}</code>\n\n"
-        f"Hash: <code>{fair['server_seed_hash'][:24]}...</code>\n"
-        f"Client Seed: <code>{fair['client_seed']}</code>\n"
-        f"Nonce: <code>{fair['nonce']}</code>"
-    )
-
-    await callback.message.edit_text(text, parse_mode="HTML")
-    await callback.answer("Успешно!")
-    active_games.pop(game_id, None)
-
-
-@router.callback_query(F.data == "crash_custom_bet")
-async def crash_custom(callback: CallbackQuery, state: FSMContext):
-    await state.set_state(CrashStates.waiting_custom)
-    await callback.message.answer(
-        "✏️ Введи сумму и валюту:\n"
-        "<code>100 stars</code> или <code>2.5 grams</code>\n\n"
-        f"Лимиты: до {MAX_CRASH_STARS} ★ / {MAX_CRASH_GRAMS} г",
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
-@router.message(CrashStates.waiting_custom)
-async def process_custom_bet(message: Message, state: FSMContext):
+# Автоматическая установка зависимостей без файла requirements.txt
+for package in ("aiogram", "aiohttp"):
     try:
-        parts = message.text.strip().lower().split()
-        amount = float(parts[0])
-        currency = "stars" if "star" in parts[1] else "grams"
-    except Exception:
-        await message.answer("Неверный формат. Пример: <code>150 stars</code>", parse_mode="HTML")
-        return
+        __import__(package)
+    except ImportError:
+        subprocess.check_call([sys.executable, "-m", "pip", "install", package])
 
-    await state.clear()
+import asyncio
+import logging
+import random
+from aiohttp import web
+from aiogram import Bot, Dispatcher, F, types
+from aiogram.filters import Command
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, LabeledPrice, PreCheckoutQuery
 
-    if currency == "stars" and amount > MAX_CRASH_STARS:
-        await message.answer(f"Максимум {MAX_CRASH_STARS} ★")
-        return
-    if currency == "grams" and amount > MAX_CRASH_GRAMS:
-        await message.answer(f"Максимум {MAX_CRASH_GRAMS} г")
-        return
+# Настройки (можно прописать прямо здесь или в переменных окружения хостинга)
+TOKEN = os.getenv("BOT_TOKEN", "ВАШ_ТОКЕН_БОТА")
+SITE_URL = os.getenv("SITE_URL", "https://ваш-готовый-сайт.ru")
 
-    stars, grams = await get_balance(message.from_user.id)
-    if (currency == "stars" and stars < amount) or (currency == "grams" and grams < amount):
-        await message.answer("Недостаточно средств")
-        return
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
 
-    if currency == "stars":
-        await update_balance(message.from_user.id, stars_delta=-amount)
+# Хранилище данных игроков (в оперативной памяти)
+users = {}
+
+def get_user(user_id: int, name: str = "Игрок"):
+    if user_id not in users:
+        users[user_id] = {
+            "id": user_id,
+            "name": name,
+            "stars": 1000,
+            "gram": 50.0,
+            "inventory": ["🎁 Plush Pepe #102", "🧸 Toy Bear"]
+        }
+    return users[user_id]
+
+# --- CORS MIDDLEWARE (чтобы ваш внешний сайт мог обращаться к API бота) ---
+@web.middleware
+async def cors_middleware(request, handler):
+    if request.method == "OPTIONS":
+        response = web.Response()
     else:
-        await update_balance(message.from_user.id, grams_delta=-amount)
+        response = await handler(request)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return response
 
-    fair = create_fair_data()
-    game_id = str(uuid.uuid4())[:8]
+# --- API ДЛЯ ВАШЕГО САЙТА (Краш, PvP, Профиль, Инвентарь) ---
+async def api_profile(request):
+    data = await request.json()
+    user = get_user(int(data["user_id"]), data.get("name", "Игрок"))
+    return web.json_response(user)
 
-    active_games[game_id] = {
-        "user_id": message.from_user.id,
-        "amount": amount,
-        "currency": currency,
-        "crash_point": fair["crash_point"],
-        "current_mult": 1.00,
-        "cashed_out": False,
-        "fair": fair,
-        "gift_item": None,
-    }
+async def api_crash_start(request):
+    data = await request.json()
+    user = get_user(int(data["user_id"]))
+    bet = int(data.get("bet", 0))
+    if bet <= 0 or user["stars"] < bet:
+        return web.json_response({"ok": False, "error": "Недостаточно Stars!"})
+    user["stars"] -= bet
+    crash_point = 1.00 if random.random() < 0.08 else round(random.uniform(1.10, 5.00), 2)
+    return web.json_response({"ok": True, "crash_point": crash_point})
 
-    msg = await message.answer(
-        f"🚀 <b>Ракета запущена!</b>\n\n"
-        f"Ставка: <b>{amount} {'★' if currency == 'stars' else 'г'}</b>\n"
-        f"Множитель: <b>1.00x</b>\n\n"
-        f"🔒 <code>{fair['server_seed_hash'][:16]}...</code>",
-        reply_markup=crash_cashout_kb(game_id),
-        parse_mode="HTML"
-    )
+async def api_crash_cashout(request):
+    data = await request.json()
+    user = get_user(int(data["user_id"]))
+    win = int(data["bet"] * data["mult"])
+    user["stars"] += win
+    return web.json_response({"ok": True, "win": win})
 
-    class FakeCallback:
-        def __init__(self, message, from_user):
-            self.message = message
-            self.from_user = from_user
+async def api_pvp_play(request):
+    data = await request.json()
+    user = get_user(int(data["user_id"]), data.get("name", "Игрок"))
+    bet = int(data.get("bet", 0))
+    if bet <= 0 or user["stars"] < bet:
+        return web.json_response({"ok": False, "error": "Недостаточно Stars!"})
+    user["stars"] -= bet
+    bank = int((bet * 2) * 0.95)
+    if random.choice([True, False]):
+        user["stars"] += bank
+        msg = f"🏆 Вы победили! Выигрыш: {bank} ⭐️"
+    else:
+        msg = "💀 Вы проиграли дуэль."
+    return web.json_response({"ok": True, "message": msg, "stars": user["stars"]})
 
-    asyncio.create_task(run_crash(FakeCallback(msg, message.from_user), game_id))
+async def api_buy_gift(request):
+    data = await request.json()
+    user = get_user(int(data["user_id"]))
+    if user["stars"] < 200:
+        return web.json_response({"ok": False, "error": "Нужно 200 Stars!"})
+    user["stars"] -= 200
+    won = random.choice(["🐸 Pepe King #12", "💎 Durov's Cap #88", "🚀 Star Rocket #501", "🗡 Astral Shard #44"])
+    user["inventory"].append(won)
+    return web.json_response({"ok": True, "gift": won, "stars": user["stars"]})
 
+# --- КОМАНДЫ БОТА И ПОПОЛНЕНИЕ TELEGRAM STARS ---
+@dp.message(Command("start"))
+async def cmd_start(message: types.Message):
+    get_user(message.from_user.id, message.from_user.first_name)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎰 Играть (Открыть сайт)", web_app=WebAppInfo(url=SITE_URL))],
+        [InlineKeyboardButton(text="⭐️ Купить 100 Stars", callback_data="topup_100")]
+    ])
+    await message.answer("Добро пожаловать! Открывайте игру или пополняйте баланс:", reply_markup=kb)
 
-@router.callback_query(F.data == "crash_bet_gift")
-async def crash_bet_gift(callback: CallbackQuery):
-    items = await get_inventory(callback.from_user.id)
-    if not items:
-        await callback.answer("Инвентарь пуст", show_alert=True)
-        return
-
-    builder = InlineKeyboardBuilder()
-    for item in items[:10]:
-        builder.row(InlineKeyboardButton(
-            text=f"{item['gift_name']} #{item['gift_number']}",
-            callback_data=f"crash_gift_select:{item['id']}"
-        ))
-    builder.row(InlineKeyboardButton(text="« Отмена", callback_data="back_main"))
-
-    await callback.message.edit_text(
-        "🎁 Выбери подарок для ставки:",
-        reply_markup=builder.as_markup()
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("crash_gift_select:"))
-async def crash_gift_selected(callback: CallbackQuery):
-    item_id = int(callback.data.split(":")[1])
-    item = await remove_from_inventory(item_id, callback.from_user.id)
-    if not item:
-        await callback.answer("Подарок не найден", show_alert=True)
-        return
-
-    fair = create_fair_data()
-    game_id = str(uuid.uuid4())[:8]
-    amount = item["price_stars"]
-
-    active_games[game_id] = {
-        "user_id": callback.from_user.id,
-        "amount": amount,
-        "currency": "gift",
-        "crash_point": fair["crash_point"],
-        "current_mult": 1.00,
-        "cashed_out": False,
-        "fair": fair,
-        "gift_item": item,
-    }
-
-    await callback.message.edit_text(
-        f"🚀 <b>Ракета с подарком!</b>\n\n"
-        f"Подарок: <b>{item['gift_name']} #{item['gift_number']}</b>\n"
-        f"Множитель: <b>1.00x</b>\n\n"
-        f"🔒 <code>{fair['server_seed_hash'][:16]}...</code>",
-        reply_markup=crash_cashout_kb(game_id),
-        parse_mode="HTML"
+@dp.callback_query(F.data == "topup_100")
+async def process_topup(callback: types.CallbackQuery):
+    await bot.send_invoice(
+        chat_id=callback.from_user.id,
+        title="Пополнение баланса",
+        description="Покупка 100 игровых Stars",
+        payload="stars_100",
+        currency="XTR",
+        prices=[LabeledPrice(label="100 Stars", amount=100)]
     )
     await callback.answer()
 
-    class FakeCallback:
-        def __init__(self, message, from_user):
-            self.message = message
-            self.from_user = from_user
+@dp.pre_checkout_query()
+async def pre_checkout(query: PreCheckoutQuery):
+    await query.answer(ok=True)
 
-    asyncio.create_task(run_crash(FakeCallback(callback.message, callback.from_user), game_id))
+@dp.message(F.successful_payment)
+async def on_payment(message: types.Message):
+    user = get_user(message.from_user.id)
+    amount = message.successful_payment.total_amount
+    user["stars"] += amount
+    await message.answer(f"✅ Баланс пополнен на {amount} ⭐️!")
+
+# --- ЗАПУСК СЕРВЕРА И БОТА ---
+async def main():
+    logging.basicConfig(level=logging.INFO)
+    app = web.Application(middlewares=[cors_middleware])
+    app.router.add_post("/api/profile", api_profile)
+    app.router.add_post("/api/crash/start", api_crash_start)
+    app.router.add_post("/api/crash/cashout", api_crash_cashout)
+    app.router.add_post("/api/pvp/play", api_pvp_play)
+    app.router.add_post("/api/buy_gift", api_buy_gift)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 8080))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
