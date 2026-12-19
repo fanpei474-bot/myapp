@@ -2,12 +2,12 @@ import os
 import sys
 import subprocess
 
-# Автоматическая установка зависимостей без файла requirements.txt
-for package in ("aiogram", "aiohttp"):
+# Автоматическая установка библиотек при запуске
+for pkg in ("aiogram", "aiohttp"):
     try:
-        __import__(package)
+        __import__(pkg)
     except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", package])
+        subprocess.check_call([sys.executable, "-m", "pip", "install", pkg])
 
 import asyncio
 import logging
@@ -17,137 +17,268 @@ from aiogram import Bot, Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, LabeledPrice, PreCheckoutQuery
 
-# Настройки (можно прописать прямо здесь или в переменных окружения хостинга)
+# --- НАСТРОЙКИ ---
 TOKEN = os.getenv("BOT_TOKEN", "ВАШ_ТОКЕН_БОТА")
-SITE_URL = os.getenv("SITE_URL", "https://ваш-готовый-сайт.ru")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://onrender.com")
+TON_WALLET = os.getenv("TON_WALLET", "UQA_ВАШ_TON_КОШЕЛЕК_ДЛЯ_GRAM")
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
-# Хранилище данных игроков (в оперативной памяти)
+# Хранилище данных игроков (в памяти; для продакшена лучше подключить SQLite/PostgreSQL)
 users = {}
+mines_sessions = {}
 
 def get_user(user_id: int, name: str = "Игрок"):
     if user_id not in users:
         users[user_id] = {
             "id": user_id,
             "name": name,
-            "stars": 1000,
-            "gram": 50.0,
-            "inventory": ["🎁 Plush Pepe #102", "🧸 Toy Bear"]
+            "stars": 1000,      # Стартовый демо-баланс Stars
+            "gram": 150.0,      # Стартовый демо-баланс GRAM
+            "games_played": 0,
+            "inventory": [
+                {"id": 1, "name": "🎁 Plush Pepe #412", "price": 250},
+                {"id": 2, "name": "🧸 Toy Bear #089", "price": 100}
+            ]
         }
     return users[user_id]
 
-# --- CORS MIDDLEWARE (чтобы ваш внешний сайт мог обращаться к API бота) ---
-@web.middleware
-async def cors_middleware(request, handler):
-    if request.method == "OPTIONS":
-        response = web.Response()
-    else:
-        response = await handler(request)
-    response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    return response
+# =====================================================================
+# HTML / CSS / JS ИНТЕРФЕЙС (5 НИЖНИХ ВКЛАДОК)
+# =====================================================================
+HTML_PAGE = """
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TG Crypto & Gifts Casino</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --card: #181b24;
+            --card-light: #222634;
+            --primary: #3b82f6;
+            --green: #10b981;
+            --red: #ef4444;
+            --gold: #f59e0b;
+            --text: #ffffff;
+            --muted: #8b949e;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 14px 14px 85px 14px;
+        }
+        /* Верхняя панель баланса */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--card);
+            padding: 12px 16px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+            border: 1px solid #262b38;
+        }
+        .user-badge { font-weight: 700; font-size: 14px; }
+        .balances { display: flex; gap: 10px; font-weight: 700; font-size: 13px; }
+        .bal-pill { background: var(--card-light); padding: 6px 10px; border-radius: 10px; }
 
-# --- API ДЛЯ ВАШЕГО САЙТА (Краш, PvP, Профиль, Инвентарь) ---
-async def api_profile(request):
-    data = await request.json()
-    user = get_user(int(data["user_id"]), data.get("name", "Игрок"))
-    return web.json_response(user)
+        /* Карточки */
+        .card {
+            background: var(--card);
+            padding: 16px;
+            border-radius: 16px;
+            margin-bottom: 14px;
+            border: 1px solid #262b38;
+            text-align: center;
+        }
+        h2 { margin: 0 0 12px 0; font-size: 18px; }
+        .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
 
-async def api_crash_start(request):
-    data = await request.json()
-    user = get_user(int(data["user_id"]))
-    bet = int(data.get("bet", 0))
-    if bet <= 0 or user["stars"] < bet:
-        return web.json_response({"ok": False, "error": "Недостаточно Stars!"})
-    user["stars"] -= bet
-    crash_point = 1.00 if random.random() < 0.08 else round(random.uniform(1.10, 5.00), 2)
-    return web.json_response({"ok": True, "crash_point": crash_point})
+        /* Поля ввода и кнопки */
+        .input-group { display: flex; gap: 8px; margin-bottom: 12px; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid #2d3343;
+            background: var(--bg);
+            color: var(--text);
+            font-size: 15px;
+            font-weight: 600;
+            text-align: center;
+            outline: none;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            background: var(--primary);
+            color: #fff;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn-green { background: var(--green); }
+        .btn-red { background: var(--red); }
+        .btn-gold { background: var(--gold); color: #000; }
+        .btn-sm { padding: 8px 12px; font-size: 13px; width: auto; }
 
-async def api_crash_cashout(request):
-    data = await request.json()
-    user = get_user(int(data["user_id"]))
-    win = int(data["bet"] * data["mult"])
-    user["stars"] += win
-    return web.json_response({"ok": True, "win": win})
+        /* Экран Краша */
+        .rocket-box {
+            background: radial-gradient(circle at center, #1e293b 0%, #0f1117 100%);
+            border-radius: 14px;
+            padding: 26px 10px;
+            margin-bottom: 14px;
+            border: 1px solid #2d3343;
+        }
+        .mult-text { font-size: 46px; font-weight: 900; color: var(--green); }
+        .mult-crash { color: var(--red); }
 
-async def api_pvp_play(request):
-    data = await request.json()
-    user = get_user(int(data["user_id"]), data.get("name", "Игрок"))
-    bet = int(data.get("bet", 0))
-    if bet <= 0 or user["stars"] < bet:
-        return web.json_response({"ok": False, "error": "Недостаточно Stars!"})
-    user["stars"] -= bet
-    bank = int((bet * 2) * 0.95)
-    if random.choice([True, False]):
-        user["stars"] += bank
-        msg = f"🏆 Вы победили! Выигрыш: {bank} ⭐️"
-    else:
-        msg = "💀 Вы проиграли дуэль."
-    return web.json_response({"ok": True, "message": msg, "stars": user["stars"]})
+        /* Сетка Мин 5x5 */
+        .mines-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin: 14px 0;
+        }
+        .mine-cell {
+            aspect-ratio: 1;
+            background: var(--card-light);
+            border: 1px solid #32384a;
+            border-radius: 10px;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .mine-cell.safe { background: rgba(16, 185, 129, 0.2); border-color: var(--green); }
+        .mine-cell.boom { background: rgba(239, 68, 68, 0.25); border-color: var(--red); }
 
-async def api_buy_gift(request):
-    data = await request.json()
-    user = get_user(int(data["user_id"]))
-    if user["stars"] < 200:
-        return web.json_response({"ok": False, "error": "Нужно 200 Stars!"})
-    user["stars"] -= 200
-    won = random.choice(["🐸 Pepe King #12", "💎 Durov's Cap #88", "🚀 Star Rocket #501", "🗡 Astral Shard #44"])
-    user["inventory"].append(won)
-    return web.json_response({"ok": True, "gift": won, "stars": user["stars"]})
+        /* Инвентарь */
+        .inv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        .inv-card {
+            background: var(--card-light);
+            padding: 12px;
+            border-radius: 12px;
+            text-align: center;
+            border: 1px solid #2e3446;
+        }
+        .inv-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
 
-# --- КОМАНДЫ БОТА И ПОПОЛНЕНИЕ TELEGRAM STARS ---
-@dp.message(Command("start"))
-async def cmd_start(message: types.Message):
-    get_user(message.from_user.id, message.from_user.first_name)
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎰 Играть (Открыть сайт)", web_app=WebAppInfo(url=SITE_URL))],
-        [InlineKeyboardButton(text="⭐️ Купить 100 Stars", callback_data="topup_100")]
-    ])
-    await message.answer("Добро пожаловать! Открывайте игру или пополняйте баланс:", reply_markup=kb)
+        /* Нижняя панель навигации (5 менюшек) */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #141720;
+            border-top: 1px solid #262b38;
+            display: flex;
+            justify-content: space-around;
+            padding: 8px 4px 12px 4px;
+            z-index: 100;
+        }
+        .nav-item {
+            flex: 1;
+            background: none;
+            border: none;
+            color: var(--muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .nav-item span.ico { font-size: 20px; }
+        .nav-item.active { color: var(--primary); }
 
-@dp.callback_query(F.data == "topup_100")
-async def process_topup(callback: types.CallbackQuery):
-    await bot.send_invoice(
-        chat_id=callback.from_user.id,
-        title="Пополнение баланса",
-        description="Покупка 100 игровых Stars",
-        payload="stars_100",
-        currency="XTR",
-        prices=[LabeledPrice(label="100 Stars", amount=100)]
-    )
-    await callback.answer()
+        .hidden { display: none; }
+        .wallet-box {
+            background: var(--bg);
+            padding: 10px;
+            border-radius: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            word-break: break-all;
+            margin: 8px 0;
+            border: 1px dashed #3b82f6;
+        }
+    </style>
+</head>
+<body>
 
-@dp.pre_checkout_query()
-async def pre_checkout(query: PreCheckoutQuery):
-    await query.answer(ok=True)
+    <!-- ШАПКА -->
+    <div class="top-bar">
+        <div class="user-badge">👤 <span id="u-name">Игрок</span></div>
+        <div class="balances">
+            <div class="bal-pill">⭐️ <span id="u-stars">0</span></div>
+            <div class="bal-pill">💎 <span id="u-gram">0</span></div>
+        </div>
+    </div>
 
-@dp.message(F.successful_payment)
-async def on_payment(message: types.Message):
-    user = get_user(message.from_user.id)
-    amount = message.successful_payment.total_amount
-    user["stars"] += amount
-    await message.answer(f"✅ Баланс пополнен на {amount} ⭐️!")
+    <!-- 1. ВКЛАДКА: КРАШ (РАКЕТКА) -->
+    <div id="view-crash" class="card">
+        <h2>🚀 Ракетка (Crash)</h2>
+        <div class="sub">Успейте забрать ставку до взрыва ракеты</div>
+        <div class="rocket-box">
+            <div id="crash-mult" class="mult-text">1.00x</div>
+        </div>
+        <div class="input-group">
+            <input type="number" id="crash-bet" value="50" min="10" placeholder="Ставка ⭐️">
+        </div>
+        <button id="crash-btn" class="btn btn-green" onclick="toggleCrash()">Сделать ставку</button>
+    </div>
 
-# --- ЗАПУСК СЕРВЕРА И БОТА ---
-async def main():
-    logging.basicConfig(level=logging.INFO)
-    app = web.Application(middlewares=[cors_middleware])
-    app.router.add_post("/api/profile", api_profile)
-    app.router.add_post("/api/crash/start", api_crash_start)
-    app.router.add_post("/api/crash/cashout", api_crash_cashout)
-    app.router.add_post("/api/pvp/play", api_pvp_play)
-    app.router.add_post("/api/buy_gift", api_buy_gift)
+    <!-- 2. ВКЛАДКА: МИНЫ -->
+    <div id="view-mines" class="card hidden">
+        <h2>💣 Мины (Mines)</h2>
+        <div class="sub">Открывайте кристаллы и не попадите на бомбу</div>
+        <div class="input-group">
+            <input type="number" id="mines-bet" value="50" min="10" placeholder="Ставка ⭐️">
+            <select id="mines-count">
+                <option value="3">3 мины</option>
+                <option value="5">5 мин</option>
+                <option value="10">10 мин</option>
+            </select>
+        </div>
+        <div class="mines-grid" id="mines-grid"></div>
+        <button id="mines-btn" class="btn btn-green" onclick="startOrCashoutMines()">Начать игру</button>
+    </div>
 
-    runner = web.AppRunner(app)
-    await runner.setup()
-    port = int(os.environ.get("PORT", 8080))
-    site = web.TCPSite(runner, "0.0.0.0", port)
-    await site.start()
+    <!-- 3. ВКЛАДКА: PVP ДУЭЛЬ -->
+    <div id="view-pvp" class="card hidden">
+        <h2>⚔️ PvP Дуэль</h2>
+        <div class="sub">Битва 1 на 1 (шанс 50/50, победитель забирает 95% банка)</div>
+        <div class="input-group">
+            <input type="number" id="pvp-bet" value="100" min="10" placeholder="Ставка ⭐️">
+        </div>
+        <button class="btn btn-gold" onclick="playPvP()">⚔️ Вступить в дуэль</button>
+        <div id="pvp-result" style="margin-top: 16px; font-weight: 700; font-size: 15px;"></div>
+    </div>
 
-    await dp.start_polling(bot)
+    <!-- 4. ВКЛАДКА: ИНВЕНТАРЬ И КЕЙСЫ -->
+    <div id="view-inv" class="card hidden">
+        <h2>🎒 NFT-Подарки и Инвентарь</h2>
+        <div class="sub">Открывайте кейсы или продавайте подарки за Stars</div>
+        <button class="btn btn-gold" onclick="openCase()">🎁 Открыть NFT-кейс (200 ⭐️)</button>
+        <div id="inv-list" class="inv-grid" style="margin-top: 16px;"></div>
+    </div>
 
-if __name__ == "__main__":
-    asyncio.run(main())
+    <!-- 5. ВКЛАДКА: ПРОФИЛЬ -->
+    <div id="view-profile" class="card hidden">
+        <h2>👤 Профиль и Кошелек</h2>
